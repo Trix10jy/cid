@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard – Skargi</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<canvas id="particles"></canvas>
+
+<!-- TOPBAR -->
+<header class="topbar">
+    <div class="user">
+        <img id="avatar" src="https://cdn.discordapp.com/embed/avatars/0.png">
+        <div>
+            <strong id="username">DiscordUser</strong>
+            <span>połączono z Discord</span>
+        </div>
+    </div>
+    <a href="/logout" class="btn-outline">Wyloguj</a>
+</header>
+
+<!-- MAIN -->
+<main class="clean-main">
+    <section class="hero">
+        <h1>Criminal Investigation Division</h1>
+        <p>Zgłoszenia trafiają wyłącznie do zarządu CID.</p>
+
+        <button class="btn-gradient" id="openModal">
+            Złóż skargę
+        </button>
+    </section>
+
+    <!-- STATYSTYKI -->
+    <section class="stats-grid">
+        <div class="stat-card">
+            <h3>Zaakceptowane wnioski</h3>
+            <span id="approvedCount">0</span>
+        </div>
+        <div class="stat-card">
+            <h3>Oczekujące wnioski</h3>
+            <span id="pendingCount">0</span>
+        </div>
+        <div class="stat-card">
+            <h3>Odrzucone wnioski</h3>
+            <span id="rejectedCount">0</span>
+        </div>
+    </section>
+
+    <!-- STATUSY WNIOSKÓW -->
+    <section class="status-grid">
+        <h2>Status wniosków</h2>
+        <ul class="status-list" id="statusList">
+            <!-- Przykładowe wnioski będą wstawiane dynamicznie -->
+        </ul>
+    </section>
+</main>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal">
+    <div class="modal-box">
+        <h2>Nowa skarga</h2>
+
+        <div class="form-grid">
+            <input name="uid_author" placeholder="Twoje UID">
+            <input name="uid_target" placeholder="UID oskarżonego">
+
+            <input name="imie" placeholder="Imię">
+            <input name="nazwisko" placeholder="Nazwisko">
+
+            <input name="link" placeholder="Link do klipu (YouTube / Streamable)">
+        </div>
+
+        <label class="upload-box">
+            <input type="file" id="file" name="file" accept="image/*,video/*">
+            <span>📎 Dodaj plik (screen / wideo)</span>
+        </label>
+
+        <div id="preview" class="preview-box"></div>
+
+        <textarea name="opis" placeholder="Dokładny opis sytuacji..."></textarea>
+
+        <div class="modal-actions">
+            <button class="btn-gradient" id="sendComplaint">Wyślij skargę</button>
+            <button class="btn-outline close">Anuluj</button>
+        </div>
+    </div>
+</div>
+
+<!-- FOOTER -->
+<footer class="footer">
+    ©2026 Criminal Investigation Division × Wszelkie prawa zastrzeżone by Keyen
+</footer>
+
+<script src="particles.js"></script>
+<script>
+const modal = document.getElementById("modal");
+document.getElementById("openModal").onclick = () => modal.classList.add("show");
+document.querySelector(".close").onclick = () => modal.classList.remove("show");
+modal.onclick = e => { if (e.target === modal) modal.classList.remove("show"); };
+
+// PODGLĄD PLIKU
+const fileInput = document.getElementById("file");
+const preview = document.getElementById("preview");
+fileInput.addEventListener("change", () => {
+    preview.innerHTML = "";
+    const file = fileInput.files[0];
+    if (!file) return;
+    const type = file.type;
+    if (type.startsWith("image/")) {
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(file);
+        preview.appendChild(img);
+    } else if (type.startsWith("video/")) {
+        const video = document.createElement("video");
+        video.src = URL.createObjectURL(file);
+        video.controls = true;
+        preview.appendChild(video);
+    } else {
+        preview.textContent = "Nieobsługiwany typ pliku";
+    }
+});
+
+// AJAX wysyłka skargi
+document.getElementById("sendComplaint").onclick = async () => {
+    const formData = new FormData();
+    document.querySelectorAll(".modal-box input, .modal-box textarea").forEach(i => {
+        formData.append(i.name, i.value);
+    });
+    if (fileInput.files[0]) formData.append("file", fileInput.files[0]);
+
+    const res = await fetch("/api/skarga", { method: "POST", body: formData });
+    if (res.ok) {
+        alert("Skarga wysłana!");
+        modal.classList.remove("show");
+        document.querySelectorAll(".modal-box input, .modal-box textarea").forEach(i=>i.value="");
+        preview.innerHTML = "";
+        fileInput.value = "";
+        updateStats();
+        updateStatusList();
+    } else alert("Błąd wysyłki!");
+};
+
+// Wczytanie danych Discord
+fetch("/api/user").then(r => r.json()).then(data => {
+    document.getElementById("username").textContent = data.username;
+    document.getElementById("avatar").src = `https://cdn.discordapp.com/avatars/${data.id}/${data.avatar}.png`;
+}).catch(()=>{});
+
+// FUNKCJE AKTUALIZACJI STATYSTYK
+async function updateStats(){
+    try {
+        const res = await fetch("/api/stats");
+        const data = await res.json();
+        document.getElementById("approvedCount").textContent = data.approved || 0;
+        document.getElementById("pendingCount").textContent = data.pending || 0;
+        document.getElementById("rejectedCount").textContent = data.rejected || 0;
+    } catch(e){ console.log(e); }
+}
+
+// AKTUALIZACJA LISTY STATUSÓW WNIOSKÓW
+async function updateStatusList(){
+    try {
+        const res = await fetch("/api/list");
+        const data = await res.json();
+        const ul = document.getElementById("statusList");
+        ul.innerHTML = "";
+        data.forEach(item=>{
+            const li = document.createElement("li");
+            li.textContent = `${item.uid_author} → ${item.uid_target} : ${item.status}`;
+            ul.appendChild(li);
+        });
+    } catch(e){ console.log(e); }
+}
+
+// Pobranie początkowych danych
+updateStats();
+updateStatusList();
+</script>
+
+</body>
+</html>
